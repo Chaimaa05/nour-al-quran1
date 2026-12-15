@@ -1,0 +1,6 @@
+{
+  "name": "التسميع الذكي – Smart Quran Recitation",
+  "description": "Intelligent voice-guided Quran memorization platform with real-time Arabic word alignment, error classification, multi-session mastery tracking, and Rafiq Al-Quran assistant.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

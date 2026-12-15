@@ -1,0 +1,656 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Publicly minimal learner profile settings without PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "preferredProvider": {
+          "type": "string",
+          "enum": ["gemini-asr", "huggingface-whisper", "browser-webspeech"]
+        },
+        "saveAudioConsent": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "preferredProvider", "saveAudioConsent", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated user PII such as email.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 254
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "RecitationSession": {
+      "title": "RecitationSession",
+      "description": "A recorded Quran recitation practice session.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "surahId": {
+          "type": "integer"
+        },
+        "surahName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "startingVerse": {
+          "type": "integer"
+        },
+        "endingVerse": {
+          "type": "integer"
+        },
+        "startTimeMs": {
+          "type": "integer"
+        },
+        "endTimeMs": {
+          "type": "integer"
+        },
+        "durationSeconds": {
+          "type": "integer"
+        },
+        "accuracy": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "paused", "completed", "abandoned"]
+        },
+        "versesAttempted": {
+          "type": "integer"
+        },
+        "versesCorrect": {
+          "type": "integer"
+        },
+        "versesWithErrors": {
+          "type": "integer"
+        },
+        "missedWordsCount": {
+          "type": "integer"
+        },
+        "recognitionProvider": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "userCorrected": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "surahId",
+        "surahName",
+        "startingVerse",
+        "endingVerse",
+        "startTimeMs",
+        "endTimeMs",
+        "durationSeconds",
+        "accuracy",
+        "status",
+        "versesAttempted",
+        "versesCorrect",
+        "versesWithErrors",
+        "missedWordsCount",
+        "recognitionProvider",
+        "userCorrected",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RecitationSegment": {
+      "title": "RecitationSegment",
+      "description": "Per-verse recognized text and alignment evaluation within a session.",
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "surahId": {
+          "type": "integer"
+        },
+        "verseNumber": {
+          "type": "integer"
+        },
+        "verseId": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^[0-9]+_[0-9]+$"
+        },
+        "recognizedText": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "expectedText": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "confidence": {
+          "type": "number"
+        },
+        "evaluationStatus": {
+          "type": "string",
+          "enum": ["correct", "needs_review", "error", "incomplete", "corrected_by_user"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "sessionId",
+        "userId",
+        "surahId",
+        "verseNumber",
+        "verseId",
+        "recognizedText",
+        "expectedText",
+        "confidence",
+        "evaluationStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RecitationError": {
+      "title": "RecitationError",
+      "description": "Word-level memorization or alignment error detected during a session.",
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "surahId": {
+          "type": "integer"
+        },
+        "verseNumber": {
+          "type": "integer"
+        },
+        "verseId": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^[0-9]+_[0-9]+$"
+        },
+        "wordIndex": {
+          "type": "integer"
+        },
+        "expectedWord": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "recognizedWord": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "errorType": {
+          "type": "string",
+          "enum": ["missing", "replaced", "repeated", "order", "incomplete_stop", "hesitation"]
+        },
+        "resolvedByUser": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "sessionId",
+        "userId",
+        "surahId",
+        "verseNumber",
+        "verseId",
+        "wordIndex",
+        "expectedWord",
+        "recognizedWord",
+        "errorType",
+        "resolvedByUser",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "VerseMastery": {
+      "title": "VerseMastery",
+      "description": "Longitudinal memorization state for a specific Quranic verse.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "surahId": {
+          "type": "integer"
+        },
+        "verseNumber": {
+          "type": "integer"
+        },
+        "verseId": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^[0-9]+_[0-9]+$"
+        },
+        "successCount": {
+          "type": "integer"
+        },
+        "failCount": {
+          "type": "integer"
+        },
+        "consecutiveSuccesses": {
+          "type": "integer"
+        },
+        "lastAccuracy": {
+          "type": "number"
+        },
+        "lastRevisionDateMs": {
+          "type": "integer"
+        },
+        "masteryStatus": {
+          "type": "string",
+          "enum": ["not_started", "practiced", "learning", "memorized", "needs_revision"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "surahId",
+        "verseNumber",
+        "verseId",
+        "successCount",
+        "failCount",
+        "consecutiveSuccesses",
+        "lastAccuracy",
+        "lastRevisionDateMs",
+        "masteryStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RecitationStatistics": {
+      "title": "RecitationStatistics",
+      "description": "Aggregate recitation statistics for a user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "totalSessions": {
+          "type": "integer"
+        },
+        "totalDurationSeconds": {
+          "type": "integer"
+        },
+        "totalVersesAttempted": {
+          "type": "integer"
+        },
+        "totalVersesCorrect": {
+          "type": "integer"
+        },
+        "averageAccuracy": {
+          "type": "number"
+        },
+        "memorizedCount": {
+          "type": "integer"
+        },
+        "learningCount": {
+          "type": "integer"
+        },
+        "practicedCount": {
+          "type": "integer"
+        },
+        "needsRevisionCount": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "totalSessions",
+        "totalDurationSeconds",
+        "totalVersesAttempted",
+        "totalVersesCorrect",
+        "averageAccuracy",
+        "memorizedCount",
+        "learningCount",
+        "practicedCount",
+        "needsRevisionCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PrayerSettings": {
+      "title": "PrayerSettings",
+      "description": "User location, calculation method, Asr madhab, Hijri offset, and Adhan notification settings.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "location": {
+          "type": "object"
+        },
+        "calculationMethod": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "asrMadhab": {
+          "type": "string",
+          "enum": ["Shafi", "Hanafi"]
+        },
+        "hijriOffsetDays": {
+          "type": "integer"
+        },
+        "notifications": {
+          "type": "object"
+        },
+        "updatedAtMs": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "location",
+        "calculationMethod",
+        "asrMadhab",
+        "hijriOffsetDays",
+        "notifications",
+        "updatedAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserAdhkarProgress": {
+      "title": "UserAdhkarProgress",
+      "description": "Daily Adhkar repetition counters and completion state.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dateKey": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "counts": {
+          "type": "object"
+        },
+        "completedIds": {
+          "type": "array"
+        },
+        "updatedAtMs": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "dateKey",
+        "counts",
+        "completedIds",
+        "updatedAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TasbihSession": {
+      "title": "TasbihSession",
+      "description": "Saved digital Tasbih session count and target.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dhikrText": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "count": {
+          "type": "integer"
+        },
+        "target": {
+          "type": "integer"
+        },
+        "dateKey": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "completedTarget": {
+          "type": "boolean"
+        },
+        "timestampMs": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "dhikrText",
+        "count",
+        "target",
+        "dateKey",
+        "completedTarget",
+        "timestampMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RamadanProgress": {
+      "title": "RamadanProgress",
+      "description": "Personal Ramadan tracker covering fasting, Tarawih, Qiyam, Khatmah, goals, and charity.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "hijriYear": {
+          "type": "integer"
+        },
+        "completedJuz": {
+          "type": "array"
+        },
+        "dailyReadingTargetPages": {
+          "type": "integer"
+        },
+        "goals": {
+          "type": "array"
+        },
+        "charityTotalAmount": {
+          "type": "number"
+        },
+        "charityCurrency": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "charityCount": {
+          "type": "integer"
+        },
+        "days": {
+          "type": "object"
+        },
+        "updatedAtMs": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "hijriYear",
+        "completedJuz",
+        "dailyReadingTargetPages",
+        "goals",
+        "charityTotalAmount",
+        "charityCurrency",
+        "charityCount",
+        "days",
+        "updatedAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User preferences and non-PII profile."
+    },
+    "/users/{userId}/private/info": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "User PII isolated from general profile."
+    },
+    "/users/{userId}/recitationSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/RecitationSession" },
+      "description": "User recitation sessions."
+    },
+    "/users/{userId}/recitationSessions/{sessionId}/segments/{segmentId}": {
+      "schema": { "$ref": "#/entities/RecitationSegment" },
+      "description": "Verse-by-verse alignment segments for a session."
+    },
+    "/users/{userId}/recitationSessions/{sessionId}/errors/{errorId}": {
+      "schema": { "$ref": "#/entities/RecitationError" },
+      "description": "Detected word-level errors within a session."
+    },
+    "/users/{userId}/verseMastery/{verseId}": {
+      "schema": { "$ref": "#/entities/VerseMastery" },
+      "description": "Mastery state per verse keyed by surah_verse."
+    },
+    "/users/{userId}/statistics/summary": {
+      "schema": { "$ref": "#/entities/RecitationStatistics" },
+      "description": "Aggregate recitation statistics."
+    },
+    "/users/{userId}/settings/prayer": {
+      "schema": { "$ref": "#/entities/PrayerSettings" },
+      "description": "User prayer calculation, location, and notification preferences."
+    },
+    "/users/{userId}/adhkarProgress/{dateKey}": {
+      "schema": { "$ref": "#/entities/UserAdhkarProgress" },
+      "description": "Daily Adhkar counts and completions keyed by date."
+    },
+    "/users/{userId}/tasbihSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/TasbihSession" },
+      "description": "Saved Tasbih sessions."
+    },
+    "/users/{userId}/ramadanProgress/{yearKey}": {
+      "schema": { "$ref": "#/entities/RamadanProgress" },
+      "description": "Ramadan tracker per Hijri year."
+    }
+  }
+}

@@ -1,0 +1,557 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidVerseKey(key) {
+      return key is string && key.size() >= 3 && key.size() <= 32 && key.matches('^[0-9]+_[0-9]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.uid == userId;
+    }
+
+    // Entity validators (no existing() or diff() inside helpers)
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'preferredProvider', 'saveAudioConsent', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'preferredProvider', 'saveAudioConsent', 'createdAt', 'updatedAt'])
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.preferredProvider in ['gemini-asr', 'huggingface-whisper', 'browser-webspeech']
+        && data.saveAudioConsent is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'updatedAt'])
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRecitationSession(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'surahId', 'surahName', 'startingVerse', 'endingVerse',
+          'startTimeMs', 'endTimeMs', 'durationSeconds', 'accuracy', 'status',
+          'versesAttempted', 'versesCorrect', 'versesWithErrors', 'missedWordsCount',
+          'recognitionProvider', 'userCorrected', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'surahId', 'surahName', 'startingVerse', 'endingVerse',
+          'startTimeMs', 'endTimeMs', 'durationSeconds', 'accuracy', 'status',
+          'versesAttempted', 'versesCorrect', 'versesWithErrors', 'missedWordsCount',
+          'recognitionProvider', 'userCorrected', 'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && isValidId(data.userId)
+        && data.surahId is int && data.surahId >= 1 && data.surahId <= 114
+        && data.surahName is string && data.surahName.size() >= 1 && data.surahName.size() <= 100
+        && data.startingVerse is int && data.startingVerse >= 1 && data.startingVerse <= 286
+        && data.endingVerse is int && data.endingVerse >= data.startingVerse && data.endingVerse <= 286
+        && data.startTimeMs is int && data.startTimeMs >= 0
+        && data.endTimeMs is int && data.endTimeMs >= data.startTimeMs
+        && data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 86400
+        && (data.accuracy is int || data.accuracy is float) && data.accuracy >= 0 && data.accuracy <= 100
+        && data.status in ['active', 'paused', 'completed', 'abandoned']
+        && data.versesAttempted is int && data.versesAttempted >= 0 && data.versesAttempted <= 286
+        && data.versesCorrect is int && data.versesCorrect >= 0 && data.versesCorrect <= 286
+        && data.versesWithErrors is int && data.versesWithErrors >= 0 && data.versesWithErrors <= 286
+        && data.missedWordsCount is int && data.missedWordsCount >= 0 && data.missedWordsCount <= 10000
+        && data.recognitionProvider is string && data.recognitionProvider.size() >= 1 && data.recognitionProvider.size() <= 64
+        && data.userCorrected is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRecitationSegment(data, userId, sessionId) {
+      return data.keys().hasAll([
+          'sessionId', 'userId', 'surahId', 'verseNumber', 'verseId',
+          'recognizedText', 'expectedText', 'confidence', 'evaluationStatus',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'sessionId', 'userId', 'surahId', 'verseNumber', 'verseId',
+          'recognizedText', 'expectedText', 'confidence', 'evaluationStatus',
+          'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && data.sessionId == sessionId
+        && isValidId(data.userId)
+        && isValidId(data.sessionId)
+        && data.surahId is int && data.surahId >= 1 && data.surahId <= 114
+        && data.verseNumber is int && data.verseNumber >= 1 && data.verseNumber <= 286
+        && isValidVerseKey(data.verseId)
+        && data.recognizedText is string && data.recognizedText.size() <= 4000
+        && data.expectedText is string && data.expectedText.size() >= 1 && data.expectedText.size() <= 4000
+        && (data.confidence is int || data.confidence is float) && data.confidence >= 0 && data.confidence <= 1
+        && data.evaluationStatus in ['correct', 'needs_review', 'error', 'incomplete', 'corrected_by_user']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRecitationError(data, userId, sessionId) {
+      return data.keys().hasAll([
+          'sessionId', 'userId', 'surahId', 'verseNumber', 'verseId',
+          'wordIndex', 'expectedWord', 'recognizedWord', 'errorType',
+          'resolvedByUser', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'sessionId', 'userId', 'surahId', 'verseNumber', 'verseId',
+          'wordIndex', 'expectedWord', 'recognizedWord', 'errorType',
+          'resolvedByUser', 'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && data.sessionId == sessionId
+        && isValidId(data.userId)
+        && isValidId(data.sessionId)
+        && data.surahId is int && data.surahId >= 1 && data.surahId <= 114
+        && data.verseNumber is int && data.verseNumber >= 1 && data.verseNumber <= 286
+        && isValidVerseKey(data.verseId)
+        && data.wordIndex is int && data.wordIndex >= 0 && data.wordIndex <= 500
+        && data.expectedWord is string && data.expectedWord.size() <= 200
+        && data.recognizedWord is string && data.recognizedWord.size() <= 200
+        && data.errorType in ['missing', 'replaced', 'repeated', 'order', 'incomplete_stop', 'hesitation']
+        && data.resolvedByUser is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVerseMastery(data, userId, verseId) {
+      return data.keys().hasAll([
+          'userId', 'surahId', 'verseNumber', 'verseId',
+          'successCount', 'failCount', 'consecutiveSuccesses',
+          'lastAccuracy', 'lastRevisionDateMs', 'masteryStatus',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'surahId', 'verseNumber', 'verseId',
+          'successCount', 'failCount', 'consecutiveSuccesses',
+          'lastAccuracy', 'lastRevisionDateMs', 'masteryStatus',
+          'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && data.verseId == verseId
+        && isValidId(data.userId)
+        && isValidVerseKey(data.verseId)
+        && data.surahId is int && data.surahId >= 1 && data.surahId <= 114
+        && data.verseNumber is int && data.verseNumber >= 1 && data.verseNumber <= 286
+        && data.successCount is int && data.successCount >= 0 && data.successCount <= 100000
+        && data.failCount is int && data.failCount >= 0 && data.failCount <= 100000
+        && data.consecutiveSuccesses is int && data.consecutiveSuccesses >= 0 && data.consecutiveSuccesses <= 100000
+        && (data.lastAccuracy is int || data.lastAccuracy is float) && data.lastAccuracy >= 0 && data.lastAccuracy <= 100
+        && data.lastRevisionDateMs is int && data.lastRevisionDateMs >= 0
+        && data.masteryStatus in ['not_started', 'practiced', 'learning', 'memorized', 'needs_revision']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRecitationStatistics(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'totalSessions', 'totalDurationSeconds',
+          'totalVersesAttempted', 'totalVersesCorrect', 'averageAccuracy',
+          'memorizedCount', 'learningCount', 'practicedCount', 'needsRevisionCount',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'totalSessions', 'totalDurationSeconds',
+          'totalVersesAttempted', 'totalVersesCorrect', 'averageAccuracy',
+          'memorizedCount', 'learningCount', 'practicedCount', 'needsRevisionCount',
+          'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && isValidId(data.userId)
+        && data.totalSessions is int && data.totalSessions >= 0 && data.totalSessions <= 1000000
+        && data.totalDurationSeconds is int && data.totalDurationSeconds >= 0 && data.totalDurationSeconds <= 1000000000
+        && data.totalVersesAttempted is int && data.totalVersesAttempted >= 0 && data.totalVersesAttempted <= 10000000
+        && data.totalVersesCorrect is int && data.totalVersesCorrect >= 0 && data.totalVersesCorrect <= 10000000
+        && (data.averageAccuracy is int || data.averageAccuracy is float) && data.averageAccuracy >= 0 && data.averageAccuracy <= 100
+        && data.memorizedCount is int && data.memorizedCount >= 0 && data.memorizedCount <= 6236
+        && data.learningCount is int && data.learningCount >= 0 && data.learningCount <= 6236
+        && data.practicedCount is int && data.practicedCount >= 0 && data.practicedCount <= 6236
+        && data.needsRevisionCount is int && data.needsRevisionCount >= 0 && data.needsRevisionCount <= 6236
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isVerifiedOwner(userId);
+      allow create: if isValidId(userId)
+        && isVerifiedOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isVerifiedOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredProvider', 'saveAudioConsent', 'updatedAt']);
+
+      match /private/info {
+        allow get: if isValidId(userId) && isVerifiedOwner(userId);
+        allow create: if isValidId(userId)
+          && isVerifiedOwner(userId)
+          && isValidUserPrivateInfo(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isVerifiedOwner(userId)
+          && isValidUserPrivateInfo(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']);
+      }
+
+      match /recitationSessions/{sessionId} {
+        allow get: if isValidId(userId) && isValidId(sessionId) && isVerifiedOwner(userId);
+        allow list: if isVerifiedOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(sessionId)
+          && isVerifiedOwner(userId)
+          && isValidRecitationSession(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(sessionId)
+          && isVerifiedOwner(userId)
+          && isValidRecitationSession(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().surahId == existing().surahId
+          && incoming().surahName == existing().surahName
+          && incoming().startingVerse == existing().startingVerse
+          && incoming().endingVerse == existing().endingVerse
+          && incoming().startTimeMs == existing().startTimeMs
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (existing().status in ['active', 'paused']
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'endTimeMs', 'durationSeconds', 'accuracy', 'status',
+                'versesAttempted', 'versesCorrect', 'versesWithErrors',
+                'missedWordsCount', 'recognitionProvider', 'userCorrected', 'updatedAt'
+              ]))
+            ||
+            (existing().status == 'completed'
+              && incoming().status == 'completed'
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'accuracy', 'versesCorrect', 'versesWithErrors',
+                'missedWordsCount', 'userCorrected', 'updatedAt'
+              ]))
+          );
+        allow delete: if isValidId(userId) && isValidId(sessionId) && isVerifiedOwner(userId);
+
+        match /segments/{segmentId} {
+          allow get: if isValidId(userId) && isValidId(sessionId) && isValidId(segmentId) && isVerifiedOwner(userId);
+          allow list: if isVerifiedOwner(userId) && resource.data.userId == request.auth.uid;
+          allow create: if isValidId(userId)
+            && isValidId(sessionId)
+            && isValidId(segmentId)
+            && isVerifiedOwner(userId)
+            && isValidRecitationSegment(incoming(), userId, sessionId)
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && (
+              exists(/databases/$(database)/documents/users/$(userId)/recitationSessions/$(sessionId))
+              || existsAfter(/databases/$(database)/documents/users/$(userId)/recitationSessions/$(sessionId))
+            );
+          allow update: if isValidId(userId)
+            && isValidId(sessionId)
+            && isValidId(segmentId)
+            && isVerifiedOwner(userId)
+            && isValidRecitationSegment(incoming(), userId, sessionId)
+            && incoming().userId == existing().userId
+            && incoming().sessionId == existing().sessionId
+            && incoming().surahId == existing().surahId
+            && incoming().verseNumber == existing().verseNumber
+            && incoming().verseId == existing().verseId
+            && incoming().expectedText == existing().expectedText
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['evaluationStatus', 'updatedAt']);
+          allow delete: if isValidId(userId) && isValidId(sessionId) && isValidId(segmentId) && isVerifiedOwner(userId);
+        }
+
+        match /errors/{errorId} {
+          allow get: if isValidId(userId) && isValidId(sessionId) && isValidId(errorId) && isVerifiedOwner(userId);
+          allow list: if isVerifiedOwner(userId) && resource.data.userId == request.auth.uid;
+          allow create: if isValidId(userId)
+            && isValidId(sessionId)
+            && isValidId(errorId)
+            && isVerifiedOwner(userId)
+            && isValidRecitationError(incoming(), userId, sessionId)
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && (
+              exists(/databases/$(database)/documents/users/$(userId)/recitationSessions/$(sessionId))
+              || existsAfter(/databases/$(database)/documents/users/$(userId)/recitationSessions/$(sessionId))
+            );
+          allow update: if isValidId(userId)
+            && isValidId(sessionId)
+            && isValidId(errorId)
+            && isVerifiedOwner(userId)
+            && isValidRecitationError(incoming(), userId, sessionId)
+            && incoming().userId == existing().userId
+            && incoming().sessionId == existing().sessionId
+            && incoming().surahId == existing().surahId
+            && incoming().verseNumber == existing().verseNumber
+            && incoming().verseId == existing().verseId
+            && incoming().wordIndex == existing().wordIndex
+            && incoming().expectedWord == existing().expectedWord
+            && incoming().recognizedWord == existing().recognizedWord
+            && incoming().errorType == existing().errorType
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['resolvedByUser', 'updatedAt']);
+          allow delete: if isValidId(userId) && isValidId(sessionId) && isValidId(errorId) && isVerifiedOwner(userId);
+        }
+      }
+
+      match /verseMastery/{verseId} {
+        allow get: if isValidId(userId) && isValidVerseKey(verseId) && isVerifiedOwner(userId);
+        allow list: if isVerifiedOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidVerseKey(verseId)
+          && isVerifiedOwner(userId)
+          && isValidVerseMastery(incoming(), userId, verseId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidVerseKey(verseId)
+          && isVerifiedOwner(userId)
+          && isValidVerseMastery(incoming(), userId, verseId)
+          && incoming().userId == existing().userId
+          && incoming().surahId == existing().surahId
+          && incoming().verseNumber == existing().verseNumber
+          && incoming().verseId == existing().verseId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'successCount', 'failCount', 'consecutiveSuccesses',
+            'lastAccuracy', 'lastRevisionDateMs', 'masteryStatus', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidVerseKey(verseId) && isVerifiedOwner(userId);
+      }
+
+      match /statistics/summary {
+        allow get: if isValidId(userId) && isVerifiedOwner(userId);
+        allow create: if isValidId(userId)
+          && isVerifiedOwner(userId)
+          && isValidRecitationStatistics(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isVerifiedOwner(userId)
+          && isValidRecitationStatistics(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'totalSessions', 'totalDurationSeconds',
+            'totalVersesAttempted', 'totalVersesCorrect', 'averageAccuracy',
+            'memorizedCount', 'learningCount', 'practicedCount', 'needsRevisionCount', 'updatedAt'
+          ]);
+      }
+
+      match /settings/prayer {
+        allow get: if isValidId(userId) && isVerifiedOwner(userId);
+        allow create: if isValidId(userId)
+          && isVerifiedOwner(userId)
+          && isValidPrayerSettings(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isVerifiedOwner(userId)
+          && isValidPrayerSettings(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'location', 'calculationMethod', 'asrMadhab', 'hijriOffsetDays',
+            'notifications', 'updatedAtMs', 'updatedAt'
+          ]);
+      }
+
+      match /adhkarProgress/{dateKey} {
+        allow get: if isValidId(userId) && isValidDateKey(dateKey) && isVerifiedOwner(userId);
+        allow list: if isVerifiedOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidDateKey(dateKey)
+          && isVerifiedOwner(userId)
+          && isValidUserAdhkarProgress(incoming(), userId, dateKey)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidDateKey(dateKey)
+          && isVerifiedOwner(userId)
+          && isValidUserAdhkarProgress(incoming(), userId, dateKey)
+          && incoming().userId == existing().userId
+          && incoming().dateKey == existing().dateKey
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'counts', 'completedIds', 'updatedAtMs', 'updatedAt'
+          ]);
+      }
+
+      match /tasbihSessions/{sessionId} {
+        allow get: if isValidId(userId) && isValidId(sessionId) && isVerifiedOwner(userId);
+        allow list: if isVerifiedOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(sessionId)
+          && isVerifiedOwner(userId)
+          && isValidTasbihSession(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(userId) && isValidId(sessionId) && isVerifiedOwner(userId);
+      }
+
+      match /ramadanProgress/{yearKey} {
+        allow get: if isValidId(userId) && isValidYearKey(yearKey) && isVerifiedOwner(userId);
+        allow list: if isVerifiedOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidYearKey(yearKey)
+          && isVerifiedOwner(userId)
+          && isValidRamadanProgress(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidYearKey(yearKey)
+          && isVerifiedOwner(userId)
+          && isValidRamadanProgress(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().hijriYear == existing().hijriYear
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'completedJuz', 'dailyReadingTargetPages', 'goals',
+            'charityTotalAmount', 'charityCurrency', 'charityCount',
+            'days', 'updatedAtMs', 'updatedAt'
+          ]);
+      }
+    }
+
+    function isValidDateKey(key) {
+      return key is string && key.size() == 10 && key.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidYearKey(key) {
+      return key is string && key.size() == 4 && key.matches('^[0-9]{4}$');
+    }
+
+    function isValidPrayerSettings(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'location', 'calculationMethod', 'asrMadhab',
+          'hijriOffsetDays', 'notifications', 'updatedAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'location', 'calculationMethod', 'asrMadhab',
+          'hijriOffsetDays', 'notifications', 'updatedAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && isValidId(data.userId)
+        && data.location is map
+        && data.location.cityName is string && data.location.cityName.size() >= 1 && data.location.cityName.size() <= 100
+        && data.location.countryName is string && data.location.countryName.size() <= 100
+        && (data.location.latitude is int || data.location.latitude is float)
+        && (data.location.longitude is int || data.location.longitude is float)
+        && data.location.source in ['gps', 'manual']
+        && data.calculationMethod is string && data.calculationMethod.size() >= 1 && data.calculationMethod.size() <= 40
+        && data.asrMadhab in ['Shafi', 'Hanafi']
+        && data.hijriOffsetDays is int && data.hijriOffsetDays >= -2 && data.hijriOffsetDays <= 2
+        && data.notifications is map
+        && data.updatedAtMs is int && data.updatedAtMs >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserAdhkarProgress(data, userId, dateKey) {
+      return data.keys().hasAll(['userId', 'dateKey', 'counts', 'completedIds', 'updatedAtMs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'dateKey', 'counts', 'completedIds', 'updatedAtMs', 'createdAt', 'updatedAt'])
+        && data.userId == userId
+        && data.dateKey == dateKey
+        && isValidId(data.userId)
+        && isValidDateKey(data.dateKey)
+        && data.counts is map && data.counts.size() <= 100
+        && data.completedIds is list && data.completedIds.size() <= 100
+        && (data.completedIds.size() == 0 || data.completedIds[0] is string)
+        && data.updatedAtMs is int && data.updatedAtMs >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTasbihSession(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'dhikrText', 'count', 'target', 'dateKey',
+          'completedTarget', 'timestampMs', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'dhikrText', 'count', 'target', 'dateKey',
+          'completedTarget', 'timestampMs', 'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && isValidId(data.userId)
+        && data.dhikrText is string && data.dhikrText.size() >= 1 && data.dhikrText.size() <= 300
+        && data.count is int && data.count >= 1 && data.count <= 1000000
+        && data.target is int && data.target >= 1 && data.target <= 1000000
+        && isValidDateKey(data.dateKey)
+        && data.completedTarget is bool
+        && data.timestampMs is int && data.timestampMs >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRamadanProgress(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'hijriYear', 'completedJuz', 'dailyReadingTargetPages',
+          'goals', 'charityTotalAmount', 'charityCurrency', 'charityCount',
+          'days', 'updatedAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'hijriYear', 'completedJuz', 'dailyReadingTargetPages',
+          'goals', 'charityTotalAmount', 'charityCurrency', 'charityCount',
+          'days', 'updatedAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && isValidId(data.userId)
+        && data.hijriYear is int && data.hijriYear >= 1400 && data.hijriYear <= 1600
+        && data.completedJuz is list && data.completedJuz.size() <= 30
+        && (data.completedJuz.size() == 0 || data.completedJuz[0] is int)
+        && data.dailyReadingTargetPages is int && data.dailyReadingTargetPages >= 1 && data.dailyReadingTargetPages <= 604
+        && data.goals is list && data.goals.size() <= 25
+        && (data.goals.size() == 0 || data.goals[0] is map)
+        && (data.charityTotalAmount is int || data.charityTotalAmount is float) && data.charityTotalAmount >= 0
+        && data.charityCurrency is string && data.charityCurrency.size() >= 1 && data.charityCurrency.size() <= 16
+        && data.charityCount is int && data.charityCount >= 0 && data.charityCount <= 10000
+        && data.days is map && data.days.size() <= 31
+        && data.updatedAtMs is int && data.updatedAtMs >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+  }
+}
